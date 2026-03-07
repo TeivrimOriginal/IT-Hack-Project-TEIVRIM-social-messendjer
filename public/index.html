@@ -25,6 +25,7 @@
         #mute{background:#ff0;color:#000;}
         #mute.muted{background:#f00;}
         #status{margin-top:10px;padding:8px;text-align:center;background:#000;border:1px solid #0f0;}
+        #debug-panel{position:fixed;bottom:10px;right:10px;background:#111;border:1px solid #0f0;padding:5px;display:none;max-width:200px;font-size:12px;}
         audio{display:none;}
         .clear{clear:both;}
         a{color:#ff0;}
@@ -44,6 +45,7 @@
                     <button id="call">📞</button>
                     <button id="hangup">🔴</button>
                     <button id="mute">🔇</button>
+                    <button id="debug">🐞</button>
                 </div>
             </div>
             <div id="messages"></div>
@@ -59,15 +61,35 @@
             <div class="clear"></div>
         </div>
     </div>
+    <div id="debug-panel"></div>
     <script src="/socket.io/socket.io.js"></script>
     <script>
-        let socket, username, myId, users=[], selected=null, pc=null, localStream=null, muted=false;
+        let socket, username, myId, users=[], selected=null, pc=null, localStream=null, muted=false, chatHistory=new Map(), key;
         
-        const login=document.getElementById('login'), chat=document.getElementById('chat'), usernameInput=document.getElementById('username'), joinBtn=document.getElementById('join'), devicesDiv=document.getElementById('devices'), selectedSpan=document.getElementById('selected'), messagesDiv=document.getElementById('messages'), messageInput=document.getElementById('message-input'), sendBtn=document.getElementById('send'), fileBtn=document.getElementById('file'), fileInput=document.getElementById('file-input'), callBtn=document.getElementById('call'), hangupBtn=document.getElementById('hangup'), muteBtn=document.getElementById('mute'), statusDiv=document.getElementById('status'), localAudio=document.getElementById('local'), remoteAudio=document.getElementById('remote');
+        const login=document.getElementById('login'), chat=document.getElementById('chat'), usernameInput=document.getElementById('username'), joinBtn=document.getElementById('join'), devicesDiv=document.getElementById('devices'), selectedSpan=document.getElementById('selected'), messagesDiv=document.getElementById('messages'), messageInput=document.getElementById('message-input'), sendBtn=document.getElementById('send'), fileBtn=document.getElementById('file'), fileInput=document.getElementById('file-input'), callBtn=document.getElementById('call'), hangupBtn=document.getElementById('hangup'), muteBtn=document.getElementById('mute'), statusDiv=document.getElementById('status'), localAudio=document.getElementById('local'), remoteAudio=document.getElementById('remote'), debugBtn=document.getElementById('debug'), debugPanel=document.getElementById('debug-panel');
         
-        joinBtn.onclick=function() {
+        async function generateKey(){
+            return crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+        }
+        
+        async function encrypt(text){
+            let iv=crypto.getRandomValues(new Uint8Array(12));
+            let encoded=new TextEncoder().encode(text);
+            let encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoded);
+            return {iv:Array.from(iv),data:Array.from(new Uint8Array(encrypted))};
+        }
+        
+        async function decrypt(data){
+            let iv=new Uint8Array(data.iv);
+            let encrypted=new Uint8Array(data.data);
+            let decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted);
+            return new TextDecoder().decode(decrypted);
+        }
+        
+        joinBtn.onclick=async function() {
             username=usernameInput.value.trim();
             if(!username) return alert('введите имя');
+            key=await generateKey();
             socket=io({query:{username}});
             socket.on('connect',function(){myId=socket.id;});
             socket.on('users',function(list){
@@ -82,19 +104,19 @@
                 }
                 devicesDiv.innerHTML=html||'<span>нет</span>';
             });
-            socket.on('message',function(msg){
-                let d=document.createElement('div');
-                d.className='message '+(msg.from===myId?'my-message':'other-message');
-                d.innerHTML='<b>'+msg.fromName+':</b> '+msg.text;
-                messagesDiv.appendChild(d);
-                messagesDiv.scrollTop=messagesDiv.scrollHeight;
+            socket.on('message',async function(msg){
+                let decrypted=await decrypt(msg.data);
+                let id=msg.from===myId?selected:msg.from;
+                if(!chatHistory.has(id)) chatHistory.set(id,[]);
+                chatHistory.get(id).push({from:msg.from,fromName:msg.fromName,text:decrypted});
+                if(selected===id||msg.from===myId&&selected===msg.to) showMessages();
             });
-            socket.on('file',function(file){
-                let d=document.createElement('div');
-                d.className='message '+(file.from===myId?'my-message':'other-message');
-                d.innerHTML='<b>'+file.fromName+':</b> <a href="'+file.filepath+'" download>📁 '+file.filename+'</a>';
-                messagesDiv.appendChild(d);
-                messagesDiv.scrollTop=messagesDiv.scrollHeight;
+            socket.on('file',async function(file){
+                let decrypted=await decrypt(file.data);
+                let id=file.from===myId?selected:file.from;
+                if(!chatHistory.has(id)) chatHistory.set(id,[]);
+                chatHistory.get(id).push({from:file.from,fromName:file.fromName,filepath:file.filepath,filename:decrypted});
+                if(selected===id||file.from===myId&&selected===file.to) showMessages();
             });
             socket.on('signal',function(d){ handleSignal(d); });
             socket.on('call-ended',function(){
@@ -103,10 +125,27 @@
                 callBtn.style.display='inline';
                 hangupBtn.style.display='none';
                 statusDiv.innerHTML='';
+                if(selected) chatHistory.delete(selected);
+                showMessages();
             });
             login.style.display='none';
             chat.style.display='block';
         };
+        
+        function showMessages(){
+            messagesDiv.innerHTML='';
+            if(!selected||!chatHistory.has(selected)) return;
+            let msgs=chatHistory.get(selected);
+            for(let i=0;i<msgs.length;i++){
+                let m=msgs[i];
+                let d=document.createElement('div');
+                d.className='message '+(m.from===myId?'my-message':'other-message');
+                if(m.text) d.innerHTML='<b>'+m.fromName+':</b> '+m.text;
+                else d.innerHTML='<b>'+m.fromName+':</b> <a href="'+m.filepath+'" download>📁 '+m.filename+'</a>';
+                messagesDiv.appendChild(d);
+            }
+            messagesDiv.scrollTop=messagesDiv.scrollHeight;
+        }
         
         window.selectUser=function(id){
             selected=id;
@@ -121,27 +160,30 @@
                 items[i].classList.remove('selected');
             }
             event.target.classList.add('selected');
+            showMessages();
         };
         
-        sendBtn.onclick=function(){
+        sendBtn.onclick=async function(){
             let t=messageInput.value.trim();
-            if(t){
-                socket.emit('message',t);
+            if(t&&selected){
+                let encrypted=await encrypt(t);
+                socket.emit('message',{data:encrypted,to:selected});
                 messageInput.value='';
             }
         };
         
         fileBtn.onclick=function(){ fileInput.click(); };
         
-        fileInput.onchange=function(){
+        fileInput.onchange=async function(){
             let f=fileInput.files[0];
-            if(!f) return;
+            if(!f||!selected) return;
+            let encrypted=await encrypt(f.name);
             let fd=new FormData();
             fd.append('file',f);
             fetch('/upload',{method:'POST',body:fd})
             .then(function(r){return r.json();})
             .then(function(d){
-                socket.emit('file',{name:d.originalname,filename:d.filename});
+                socket.emit('file',{data:encrypted,filename:d.filename,to:selected});
                 fileInput.value='';
             });
         };
@@ -158,6 +200,22 @@
                     if(!pc) statusDiv.innerHTML='';
                 },2000);
             }
+        };
+        
+        debugBtn.onclick=function(){
+            if(debugPanel.style.display==='none'||!debugPanel.style.display){
+                debugPanel.style.display='block';
+                let html='<b>🐞 ДЕБАГ</b><br>';
+                html+='ID: '+myId+'<br>';
+                html+='Имя: '+username+'<br>';
+                html+='Выбран: '+(selected?users.find(u=>u.id===selected)?.username:'нет')+'<br>';
+                html+='Пользователей: '+users.length+'<br>';
+                html+='Чатов: '+chatHistory.size+'<br>';
+                html+='Звонок: '+(pc?'активен':'нет')+'<br>';
+                html+='Микрофон: '+(muted?'выкл':'вкл')+'<br>';
+                html+='Шифрование: AES-256-GCM<br>';
+                debugPanel.innerHTML=html;
+            } else debugPanel.style.display='none';
         };
         
         function createConnection(id){
@@ -228,6 +286,8 @@
             callBtn.style.display='inline';
             hangupBtn.style.display='none';
             statusDiv.innerHTML='';
+            chatHistory.delete(selected);
+            showMessages();
         };
     </script>
 </body>

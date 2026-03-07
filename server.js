@@ -36,17 +36,17 @@ io.on('connection', (socket) => {
     const username = socket.handshake.query.username;
     if (!username) return;
     
-    console.log(`✅ ${username}`);
-    
     users.set(socket.id, { id: socket.id, username });
     io.emit('users', Array.from(users.values()));
     
-    socket.on('message', (text) => {
-        io.emit('message', { from: socket.id, fromName: username, text });
+    socket.on('message', (data) => {
+        io.to(data.to).emit('message', { from: socket.id, fromName: username, data: data.data, to: data.to });
+        socket.emit('message', { from: socket.id, fromName: username, data: data.data, to: data.to });
     });
     
     socket.on('file', (fileData) => {
-        io.emit('file', { from: socket.id, fromName: username, filename: fileData.name, filepath: `/uploads/${fileData.filename}` });
+        io.to(fileData.to).emit('file', { from: socket.id, fromName: username, data: fileData.data, filename: fileData.filename, filepath: `/uploads/${fileData.filename}`, to: fileData.to });
+        socket.emit('file', { from: socket.id, fromName: username, data: fileData.data, filename: fileData.filename, filepath: `/uploads/${fileData.filename}`, to: fileData.to });
     });
     
     socket.on('signal', (data) => {
@@ -60,7 +60,6 @@ io.on('connection', (socket) => {
     socket.on('disconnect', () => {
         users.delete(socket.id);
         io.emit('users', Array.from(users.values()));
-        console.log(`❌ ${username}`);
     });
 });
 
