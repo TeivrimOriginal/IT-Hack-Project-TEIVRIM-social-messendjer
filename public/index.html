@@ -11,6 +11,7 @@
         #login input{padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
         #login button{padding:8px 15px;background:#0f0;color:#000;border:0;cursor:pointer;}
         #chat{display:none;}
+        #mic-select{width:100%;margin:10px 0;padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
         #devices{margin:10px 0;}
         .device{display:inline-block;padding:5px 10px;margin:2px;background:#000;border:1px solid #0f0;cursor:pointer;}
         .device.selected{background:#0f0;color:#000;}
@@ -18,6 +19,7 @@
         .message{margin:5px 0;padding:5px 10px;max-width:80%;}
         .my-message{background:#0f0;color:#000;float:right;clear:both;}
         .other-message{background:#333;color:#0f0;float:left;clear:both;}
+        .system-message{background:#440;color:#ff0;float:none;clear:both;margin:5px auto;text-align:center;max-width:100%;}
         #controls{display:flex;gap:5px;}
         #message-input{flex:1;padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
         button{padding:8px 12px;background:#0f0;color:#000;border:0;cursor:pointer;}
@@ -25,10 +27,10 @@
         #mute{background:#ff0;color:#000;}
         #mute.muted{background:#f00;}
         #status{margin-top:10px;padding:8px;text-align:center;background:#000;border:1px solid #0f0;}
-        #debug-panel{position:fixed;bottom:10px;right:10px;background:#111;border:1px solid #0f0;padding:5px;display:none;max-width:200px;font-size:12px;}
         audio{display:none;}
         .clear{clear:both;}
         a{color:#ff0;}
+        .rate-limit{opacity:0.5;pointer-events:none;}
     </style>
 </head>
 <body>
@@ -38,6 +40,7 @@
             <button id="join">войти</button>
         </div>
         <div id="chat">
+            <select id="mic-select"></select>
             <div id="devices"></div>
             <div style="display:flex;justify-content:space-between;margin:10px 0;">
                 <span id="selected"></span>
@@ -45,15 +48,14 @@
                     <button id="call">📞</button>
                     <button id="hangup">🔴</button>
                     <button id="mute">🔇</button>
-                    <button id="debug">🐞</button>
                 </div>
             </div>
             <div id="messages"></div>
             <div id="controls">
-                <input type="text" id="message-input" placeholder="сообщение">
+                <input type="text" id="message-input" placeholder="сообщение" maxlength="500">
                 <button id="send">➤</button>
                 <button id="file">📎</button>
-                <input type="file" id="file-input" style="display:none">
+                <input type="file" id="file-input" style="display:none" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip">
             </div>
             <div id="status"></div>
             <audio id="local" autoplay muted></audio>
@@ -61,234 +63,107 @@
             <div class="clear"></div>
         </div>
     </div>
-    <div id="debug-panel"></div>
     <script src="/socket.io/socket.io.js"></script>
     <script>
-        let socket, username, myId, users=[], selected=null, pc=null, localStream=null, muted=false, chatHistory=new Map(), key;
-        
-        const login=document.getElementById('login'), chat=document.getElementById('chat'), usernameInput=document.getElementById('username'), joinBtn=document.getElementById('join'), devicesDiv=document.getElementById('devices'), selectedSpan=document.getElementById('selected'), messagesDiv=document.getElementById('messages'), messageInput=document.getElementById('message-input'), sendBtn=document.getElementById('send'), fileBtn=document.getElementById('file'), fileInput=document.getElementById('file-input'), callBtn=document.getElementById('call'), hangupBtn=document.getElementById('hangup'), muteBtn=document.getElementById('mute'), statusDiv=document.getElementById('status'), localAudio=document.getElementById('local'), remoteAudio=document.getElementById('remote'), debugBtn=document.getElementById('debug'), debugPanel=document.getElementById('debug-panel');
-        
-        async function generateKey(){
-            return crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
-        }
-        
-        async function encrypt(text){
-            let iv=crypto.getRandomValues(new Uint8Array(12));
-            let encoded=new TextEncoder().encode(text);
-            let encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoded);
-            return {iv:Array.from(iv),data:Array.from(new Uint8Array(encrypted))};
-        }
-        
-        async function decrypt(data){
-            let iv=new Uint8Array(data.iv);
-            let encrypted=new Uint8Array(data.data);
-            let decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted);
-            return new TextDecoder().decode(decrypted);
-        }
-        
-        joinBtn.onclick=async function() {
+        let socket, username, myId, users=[], selected=null, pc=null, localStream=null, muted=false, micDevices=[], lastMessageTime=0, messageCount=0;
+        const login=document.getElementById('login'), chat=document.getElementById('chat'), usernameInput=document.getElementById('username'), joinBtn=document.getElementById('join'), devicesDiv=document.getElementById('devices'), selectedSpan=document.getElementById('selected'), messagesDiv=document.getElementById('messages'), messageInput=document.getElementById('message-input'), sendBtn=document.getElementById('send'), fileBtn=document.getElementById('file'), fileInput=document.getElementById('file-input'), callBtn=document.getElementById('call'), hangupBtn=document.getElementById('hangup'), muteBtn=document.getElementById('mute'), statusDiv=document.getElementById('status'), localAudio=document.getElementById('local'), remoteAudio=document.getElementById('remote'), micSelect=document.getElementById('mic-select');
+        joinBtn.onclick=()=>{
             username=usernameInput.value.trim();
             if(!username) return alert('введите имя');
-            key=await generateKey();
             socket=io({query:{username}});
-            socket.on('connect',function(){myId=socket.id;});
-            socket.on('users',function(list){
-                users=[];
-                for(let i=0;i<list.length;i++) {
-                    if(list[i].id!==myId) users.push(list[i]);
-                }
-                let html='';
-                for(let i=0;i<users.length;i++) {
-                    let sel=(selected===users[i].id)?'selected':'';
-                    html+='<span class="device '+sel+'" onclick="selectUser(\''+users[i].id+'\')">'+users[i].username+'</span>';
-                }
-                devicesDiv.innerHTML=html||'<span>нет</span>';
+            socket.on('connect',()=>myId=socket.id);
+            socket.on('users',(list)=>{
+                users=list.filter(u=>u.id!==myId);
+                devicesDiv.innerHTML=users.length?users.map(u=>`<span class="device${selected===u.id?' selected':''}" onclick="selectUser('${u.id}')">${u.username}</span>`).join(''):'<span>нет</span>';
             });
-            socket.on('message',async function(msg){
-                let decrypted=await decrypt(msg.data);
-                let id=msg.from===myId?selected:msg.from;
-                if(!chatHistory.has(id)) chatHistory.set(id,[]);
-                chatHistory.get(id).push({from:msg.from,fromName:msg.fromName,text:decrypted});
-                if(selected===id||msg.from===myId&&selected===msg.to) showMessages();
-            });
-            socket.on('file',async function(file){
-                let decrypted=await decrypt(file.data);
-                let id=file.from===myId?selected:file.from;
-                if(!chatHistory.has(id)) chatHistory.set(id,[]);
-                chatHistory.get(id).push({from:file.from,fromName:file.fromName,filepath:file.filepath,filename:decrypted});
-                if(selected===id||file.from===myId&&selected===file.to) showMessages();
-            });
-            socket.on('signal',function(d){ handleSignal(d); });
-            socket.on('call-ended',function(){
-                if(pc){pc.close(); pc=null;}
-                remoteAudio.srcObject=null;
-                callBtn.style.display='inline';
-                hangupBtn.style.display='none';
-                statusDiv.innerHTML='';
-                if(selected) chatHistory.delete(selected);
-                showMessages();
-            });
+            socket.on('message',(msg)=>{addMessage(msg.fromName,msg.text,msg.from===myId);});
+            socket.on('file',(file)=>{addMessage(file.fromName,`<a href="${file.filepath}" download>📁 ${file.filename}</a>`,file.from===myId);});
+            socket.on('signal',(d)=>handleSignal(d));
+            socket.on('call-ended',()=>{if(pc){pc.close();pc=null;}remoteAudio.srcObject=null;callBtn.style.display='inline';hangupBtn.style.display='none';statusDiv.innerHTML='';});
+            socket.on('system',(msg)=>{let d=document.createElement('div');d.className='message system-message';d.innerHTML=msg;messagesDiv.appendChild(d);messagesDiv.scrollTop=messagesDiv.scrollHeight;});
             login.style.display='none';
             chat.style.display='block';
+            initMic();
         };
-        
-        function showMessages(){
-            messagesDiv.innerHTML='';
-            if(!selected||!chatHistory.has(selected)) return;
-            let msgs=chatHistory.get(selected);
-            for(let i=0;i<msgs.length;i++){
-                let m=msgs[i];
-                let d=document.createElement('div');
-                d.className='message '+(m.from===myId?'my-message':'other-message');
-                if(m.text) d.innerHTML='<b>'+m.fromName+':</b> '+m.text;
-                else d.innerHTML='<b>'+m.fromName+':</b> <a href="'+m.filepath+'" download>📁 '+m.filename+'</a>';
-                messagesDiv.appendChild(d);
-            }
-            messagesDiv.scrollTop=messagesDiv.scrollHeight;
-        }
-        
-        window.selectUser=function(id){
-            selected=id;
-            for(let i=0;i<users.length;i++) {
-                if(users[i].id===id) {
-                    selectedSpan.textContent=users[i].username;
-                    break;
-                }
-            }
-            let items=document.querySelectorAll('.device');
-            for(let i=0;i<items.length;i++) {
-                items[i].classList.remove('selected');
-            }
-            event.target.classList.add('selected');
-            showMessages();
-        };
-        
-        sendBtn.onclick=async function(){
-            let t=messageInput.value.trim();
-            if(t&&selected){
-                let encrypted=await encrypt(t);
-                socket.emit('message',{data:encrypted,to:selected});
-                messageInput.value='';
-            }
-        };
-        
-        fileBtn.onclick=function(){ fileInput.click(); };
-        
-        fileInput.onchange=async function(){
+        window.selectUser=(id)=>{selected=id;selectedSpan.textContent=users.find(u=>u.id===id)?.username;document.querySelectorAll('.device').forEach(d=>d.classList.remove('selected'));event.target.classList.add('selected');};
+        sendBtn.onclick=()=>{let t=messageInput.value.trim();if(t&&checkRateLimit()){socket.emit('message',t);messageInput.value='';}};
+        messageInput.onkeydown=(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendBtn.onclick();}};
+        fileBtn.onclick=()=>fileInput.click();
+        fileInput.onchange=()=>{
             let f=fileInput.files[0];
-            if(!f||!selected) return;
-            let encrypted=await encrypt(f.name);
+            if(!f)return;
+            if(f.size>50*1024*1024)return alert('файл >50MB');
             let fd=new FormData();
             fd.append('file',f);
-            fetch('/upload',{method:'POST',body:fd})
-            .then(function(r){return r.json();})
-            .then(function(d){
-                socket.emit('file',{data:encrypted,filename:d.filename,to:selected});
-                fileInput.value='';
-            });
+            fetch('/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{socket.emit('file',{name:d.originalname,filename:d.filename});fileInput.value='';});
         };
-        
-        muteBtn.onclick=function(){
-            if(localStream){
-                muted=!muted;
-                localStream.getAudioTracks()[0].enabled=!muted;
-                muteBtn.textContent=muted?'🔈':'🔇';
-                if(muted) muteBtn.classList.add('muted');
-                else muteBtn.classList.remove('muted');
-                statusDiv.innerHTML=muted?'🔇 выкл':'🎤 вкл';
-                setTimeout(function(){
-                    if(!pc) statusDiv.innerHTML='';
-                },2000);
-            }
+        muteBtn.onclick=()=>{if(localStream){muted=!muted;localStream.getAudioTracks()[0].enabled=!muted;muteBtn.textContent=muted?'🔈':'🔇';muteBtn.classList.toggle('muted',muted);statusDiv.innerHTML=muted?'🔇 выкл':'🎤 вкл';setTimeout(()=>{if(!pc)statusDiv.innerHTML='';},2000);}};
+        micSelect.onchange=async()=>{
+            if(localStream){localStream.getTracks().forEach(t=>t.stop());}
+            localStream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:micSelect.value}});
+            localAudio.srcObject=localStream;
+            if(pc){let sender=pc.getSenders().find(s=>s.track.kind==='audio');if(sender)sender.replaceTrack(localStream.getAudioTracks()[0]);}
         };
-        
-        debugBtn.onclick=function(){
-            if(debugPanel.style.display==='none'||!debugPanel.style.display){
-                debugPanel.style.display='block';
-                let html='<b>🐞 ДЕБАГ</b><br>';
-                html+='ID: '+myId+'<br>';
-                html+='Имя: '+username+'<br>';
-                html+='Выбран: '+(selected?users.find(u=>u.id===selected)?.username:'нет')+'<br>';
-                html+='Пользователей: '+users.length+'<br>';
-                html+='Чатов: '+chatHistory.size+'<br>';
-                html+='Звонок: '+(pc?'активен':'нет')+'<br>';
-                html+='Микрофон: '+(muted?'выкл':'вкл')+'<br>';
-                html+='Шифрование: AES-256-GCM<br>';
-                debugPanel.innerHTML=html;
-            } else debugPanel.style.display='none';
-        };
-        
+        async function initMic(){
+            let devices=await navigator.mediaDevices.enumerateDevices();
+            micDevices=devices.filter(d=>d.kind==='audioinput');
+            micSelect.innerHTML=micDevices.map(d=>`<option value="${d.deviceId}">${d.label||'микрофон'}</option>`).join('');
+            try{localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}catch(e){alert('нет микрофона');}
+        }
+        function checkRateLimit(){
+            let now=Date.now();
+            if(now-lastMessageTime<1000)return false;
+            if(now-lastMessageTime<10000){messageCount++;if(messageCount>5)return false;}
+            else messageCount=1;
+            lastMessageTime=now;
+            return true;
+        }
+        function addMessage(sender,content,isMy){
+            let d=document.createElement('div');
+            d.className=`message ${isMy?'my-message':'other-message'}`;
+            d.innerHTML=`<b>${sender}:</b> ${content}`;
+            messagesDiv.appendChild(d);
+            messagesDiv.scrollTop=messagesDiv.scrollHeight;
+        }
         function createConnection(id){
-            if(pc) pc.close();
+            if(pc)pc.close();
             pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
-            pc.onicecandidate=function(e){
-                if(e.candidate){
-                    socket.emit('signal',{to:id,signal:{candidate:e.candidate}});
-                }
-            };
-            pc.ontrack=function(e){
-                remoteAudio.srcObject=e.streams[0];
-                statusDiv.innerHTML='🔊 разговор';
-            };
+            pc.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,signal:{candidate:e.candidate}});};
+            pc.ontrack=e=>{remoteAudio.srcObject=e.streams[0];statusDiv.innerHTML='🔊 разговор';};
             return pc;
         }
-        
         async function handleSignal(d){
-            if(!pc) pc=createConnection(d.from);
+            if(!pc)pc=createConnection(d.from);
             try{
                 if(d.signal.offer){
                     await pc.setRemoteDescription(new RTCSessionDescription(d.signal.offer));
-                    if(!localStream){
-                        localStream=await navigator.mediaDevices.getUserMedia({audio:true});
-                        localAudio.srcObject=localStream;
-                    }
-                    localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream);});
+                    if(!localStream){localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}
+                    localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
                     let answer=await pc.createAnswer();
                     await pc.setLocalDescription(answer);
                     socket.emit('signal',{to:d.from,signal:{answer}});
-                    callBtn.style.display='none';
-                    hangupBtn.style.display='inline';
-                } else if(d.signal.answer){
+                    callBtn.style.display='none';hangupBtn.style.display='inline';
+                }else if(d.signal.answer){
                     await pc.setRemoteDescription(new RTCSessionDescription(d.signal.answer));
-                    callBtn.style.display='none';
-                    hangupBtn.style.display='inline';
-                } else if(d.signal.candidate){
+                    callBtn.style.display='none';hangupBtn.style.display='inline';
+                }else if(d.signal.candidate){
                     await pc.addIceCandidate(new RTCIceCandidate(d.signal.candidate));
                 }
-            } catch(e){
-                console.log('err',e);
-                statusDiv.innerHTML='❌ ошибка';
-            }
+            }catch(e){statusDiv.innerHTML='❌ ошибка';}
         }
-        
-        callBtn.onclick=async function(){
-            if(!selected) return alert('выбери пользователя');
+        callBtn.onclick=async()=>{
+            if(!selected)return alert('выбери пользователя');
             try{
                 pc=createConnection(selected);
-                if(!localStream){
-                    localStream=await navigator.mediaDevices.getUserMedia({audio:true});
-                    localAudio.srcObject=localStream;
-                }
-                localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream);});
+                if(!localStream){localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}
+                localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
                 let offer=await pc.createOffer();
                 await pc.setLocalDescription(offer);
                 socket.emit('signal',{to:selected,signal:{offer}});
                 statusDiv.innerHTML='📞 звонок...';
-            } catch(e){
-                alert('ошибка микрофона: '+e.message);
-            }
+            }catch(e){alert('ошибка микрофона: '+e.message);}
         };
-        
-        hangupBtn.onclick=function(){
-            if(selected) socket.emit('call-ended',selected);
-            if(pc){pc.close(); pc=null;}
-            remoteAudio.srcObject=null;
-            callBtn.style.display='inline';
-            hangupBtn.style.display='none';
-            statusDiv.innerHTML='';
-            chatHistory.delete(selected);
-            showMessages();
-        };
+        hangupBtn.onclick=()=>{if(selected)socket.emit('call-ended',selected);if(pc){pc.close();pc=null;}remoteAudio.srcObject=null;callBtn.style.display='inline';hangupBtn.style.display='none';statusDiv.innerHTML='';};
     </script>
 </body>
 </html>
