@@ -2,239 +2,69 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>чат</title>
-    <style>
-        *{margin:0;padding:0;box-sizing:border-box;}
-        body{background:#000;padding:10px;font-family:monospace;color:#0f0;}
-        #app{max-width:600px;margin:0 auto;background:#111;padding:10px;border:1px solid #0f0;}
-        #login{text-align:center;padding:20px;}
-        #login input{padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
-        #login button{padding:8px 15px;background:#0f0;color:#000;border:0;cursor:pointer;}
-        #chat{display:none;}
-        #mic-select{width:100%;margin:10px 0;padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
-        #devices{margin:10px 0;}
-        .device{display:inline-block;padding:5px 10px;margin:2px;background:#000;border:1px solid #0f0;cursor:pointer;}
-        .device.selected{background:#0f0;color:#000;}
-        #messages{height:300px;overflow-y:auto;border:1px solid #0f0;padding:10px;margin:10px 0;}
-        .message{margin:5px 0;padding:5px 10px;max-width:80%;}
-        .my-message{background:#0f0;color:#000;float:right;clear:both;}
-        .other-message{background:#333;color:#0f0;float:left;clear:both;}
-        .system-message{background:#440;color:#ff0;float:none;clear:both;margin:5px auto;text-align:center;max-width:100%;}
-        #controls{display:flex;gap:5px;}
-        #message-input{flex:1;padding:8px;background:#000;border:1px solid #0f0;color:#0f0;}
-        button{padding:8px 12px;background:#0f0;color:#000;border:0;cursor:pointer;}
-        #hangup{background:#f00;display:none;}
-        #mute{background:#ff0;color:#000;}
-        #mute.muted{background:#f00;}
-        #status{margin-top:10px;padding:8px;text-align:center;background:#000;border:1px solid #0f0;}
-        audio{display:none;}
-        .clear{clear:both;}
-        a{color:#ff0;}
-        .rate-limit{opacity:0.5;pointer-events:none;}
-    </style>
+    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <div id="app">
-        <div id="login">
-            <input type="text" id="username" placeholder="имя">
-            <button id="join">войти</button>
+        <div id="left-panel">
+            <div class="panel-title">📱 устройства</div>
+            <div id="devices-list"></div>
+            <div class="panel-title" style="margin-top:20px;">📊 статистика</div>
+            <div id="stats">
+                <div class="stat-item"><span class="stat-label">пользователи:</span><span class="stat-value" id="stat-users">0</span></div>
+                <div class="stat-item"><span class="stat-label">сообщения:</span><span class="stat-value" id="stat-messages">0</span></div>
+                <div class="stat-item"><span class="stat-label">чат id:</span><span class="stat-value" id="stat-chatid">-</span></div>
+                <div class="stat-item"><span class="stat-label">мой id:</span><span class="stat-value" id="stat-myid">-</span></div>
+                <div class="stat-item"><span class="stat-label">имя:</span><span class="stat-value" id="stat-username">-</span></div>
+            </div>
         </div>
-        <div id="chat">
-            <select id="mic-select"></select>
-            <div id="devices"></div>
-            <div style="display:flex;justify-content:space-between;margin:10px 0;">
-                <span id="selected"></span>
-                <div>
-                    <button id="call">📞</button>
-                    <button id="hangup">🔴</button>
-                    <button id="mute">🔇</button>
+        <div id="center-panel">
+            <div id="login">
+                <input type="text" id="username" placeholder="твое имя" autocomplete="off">
+                <button id="join">войти</button>
+            </div>
+            <div id="chat">
+                <select id="mic-select"></select>
+                <div class="header">
+                    <span id="selected">выбери собеседника</span>
+                    <div class="call-controls">
+                        <button id="call">📞</button>
+                        <button id="hangup">🔴</button>
+                        <button id="mute">🔇</button>
+                    </div>
                 </div>
+                <div id="messages"></div>
+                <div id="controls">
+                    <input type="text" id="message-input" placeholder="сообщение" maxlength="500" autocomplete="off">
+                    <button id="send">➤</button>
+                    <button id="file">📎</button>
+                    <input type="file" id="file-input" style="display:none" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip">
+                </div>
+                <div id="status"></div>
+                <audio id="local" autoplay muted></audio>
+                <audio id="remote" autoplay></audio>
+                <div class="clear"></div>
             </div>
-            <div id="messages"></div>
-            <div id="controls">
-                <input type="text" id="message-input" placeholder="сообщение" maxlength="500">
-                <button id="send">➤</button>
-                <button id="file">📎</button>
-                <input type="file" id="file-input" style="display:none" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip">
+        </div>
+        <div id="right-panel">
+            <div class="panel-title">📡 сеть</div>
+            <div id="network-stats">
+                <div class="stat-item"><span class="stat-label">ping:</span><span class="stat-value" id="stat-ping">0ms</span></div>
+                <div class="stat-item"><span class="stat-label">пакеты потеряно:</span><span class="stat-value" id="stat-loss">0</span></div>
+                <div class="stat-item"><span class="stat-label">битрейт:</span><span class="stat-value" id="stat-bitrate">0 kbps</span></div>
+                <div class="stat-item"><span class="stat-label">задержка:</span><span class="stat-value" id="stat-jitter">0ms</span></div>
+                <div class="stat-item"><span class="stat-label">соединение:</span><span class="stat-value" id="stat-connection">unknown</span></div>
+                <div class="stat-item"><span class="stat-label">rtt:</span><span class="stat-value" id="stat-rtt">0ms</span></div>
             </div>
-            <div id="status"></div>
-            <audio id="local" autoplay muted></audio>
-            <audio id="remote" autoplay></audio>
-            <div class="clear"></div>
+            <div class="panel-title" style="margin-top:20px;">🔧 дебаг</div>
+            <div id="debug-info"></div>
         </div>
     </div>
+    <button id="debug-toggle">🐞 показать консоль</button>
+    <div id="debug-panel" style="display:none;"></div>
     <script src="/socket.io/socket.io.js"></script>
-    <script>
-        let socket, username, myId, users=[], selected=null, pc=null, localStream=null, muted=false, micDevices=[], lastMessageTime=0, messageCount=0;
-        let chatHistory = new Map();
-        const login=document.getElementById('login'), chat=document.getElementById('chat'), usernameInput=document.getElementById('username'), joinBtn=document.getElementById('join'), devicesDiv=document.getElementById('devices'), selectedSpan=document.getElementById('selected'), messagesDiv=document.getElementById('messages'), messageInput=document.getElementById('message-input'), sendBtn=document.getElementById('send'), fileBtn=document.getElementById('file'), fileInput=document.getElementById('file-input'), callBtn=document.getElementById('call'), hangupBtn=document.getElementById('hangup'), muteBtn=document.getElementById('mute'), statusDiv=document.getElementById('status'), localAudio=document.getElementById('local'), remoteAudio=document.getElementById('remote'), micSelect=document.getElementById('mic-select');
-
-        joinBtn.onclick=()=>{
-            username=usernameInput.value.trim();
-            if(!username) return alert('введите имя');
-            socket=io({query:{username}});
-            socket.on('connect',()=>myId=socket.id);
-            socket.on('users',(list)=>{
-                users=list.filter(u=>u.id!==myId);
-                devicesDiv.innerHTML=users.length?users.map(u=>`<span class="device${selected===u.id?' selected':''}" onclick="selectUser('${u.id}')">${u.username}</span>`).join(''):'<span>нет</span>';
-            });
-            socket.on('message',(msg)=>{
-                addMessageToHistory(msg);
-                if(shouldShowMessage(msg)) showMessage(msg);
-            });
-            socket.on('file',(file)=>{
-                addMessageToHistory(file);
-                if(shouldShowMessage(file)) showFile(file);
-            });
-            socket.on('history',(data)=>{
-                chatHistory.set(data.targetId, data.messages);
-                if(selected === data.targetId) showChatHistory();
-            });
-            socket.on('signal',(d)=>handleSignal(d));
-            socket.on('call-ended',()=>{if(pc){pc.close();pc=null;}remoteAudio.srcObject=null;callBtn.style.display='inline';hangupBtn.style.display='none';statusDiv.innerHTML='';});
-            socket.on('system',(msg)=>{let d=document.createElement('div');d.className='message system-message';d.innerHTML=msg;messagesDiv.appendChild(d);messagesDiv.scrollTop=messagesDiv.scrollHeight;});
-            login.style.display='none';
-            chat.style.display='block';
-            initMic();
-        };
-
-        function shouldShowMessage(msg) {
-            return (msg.from === selected || msg.to === selected) || (msg.from === myId && msg.to === selected);
-        }
-
-        function addMessageToHistory(msg) {
-            const otherId = msg.from === myId ? msg.to : msg.from;
-            if (!chatHistory.has(otherId)) chatHistory.set(otherId, []);
-            chatHistory.get(otherId).push(msg);
-        }
-
-        function showChatHistory() {
-            messagesDiv.innerHTML = '';
-            const history = chatHistory.get(selected) || [];
-            history.forEach(msg => {
-                if (msg.type === 'file') showFile(msg, true);
-                else showMessage(msg, true);
-            });
-        }
-
-        function showMessage(msg, skipHistory=false) {
-            let d=document.createElement('div');
-            d.className=`message ${msg.from===myId?'my-message':'other-message'}`;
-            d.innerHTML=`<b>${msg.fromName}:</b> ${msg.text}`;
-            messagesDiv.appendChild(d);
-            messagesDiv.scrollTop=messagesDiv.scrollHeight;
-        }
-
-        function showFile(file, skipHistory=false) {
-            let d=document.createElement('div');
-            d.className=`message ${file.from===myId?'my-message':'other-message'}`;
-            d.innerHTML=`<b>${file.fromName}:</b> <a href="${file.filepath}" download>📁 ${file.filename}</a>`;
-            messagesDiv.appendChild(d);
-            messagesDiv.scrollTop=messagesDiv.scrollHeight;
-        }
-
-        window.selectUser=(id)=>{
-            selected=id;
-            selectedSpan.textContent=users.find(u=>u.id===id)?.username;
-            document.querySelectorAll('.device').forEach(d=>d.classList.remove('selected'));
-            event.target.classList.add('selected');
-            messagesDiv.innerHTML = '';
-            socket.emit('get-history', id);
-        };
-
-        sendBtn.onclick=()=>{
-            let t=messageInput.value.trim();
-            if(t && selected && checkRateLimit()){
-                socket.emit('message', {to: selected, text: t});
-                messageInput.value='';
-            }
-        };
-
-        messageInput.onkeydown=(e)=>{
-            if(e.key==='Enter'&&!e.shiftKey){
-                e.preventDefault();
-                if(selected) sendBtn.onclick();
-                else alert('выбери пользователя');
-            }
-        };
-
-        fileBtn.onclick=()=>{
-            if(!selected) return alert('выбери пользователя');
-            fileInput.click();
-        };
-
-        fileInput.onchange=()=>{
-            let f=fileInput.files[0];
-            if(!f)return;
-            if(f.size>50*1024*1024)return alert('файл >50MB');
-            let fd=new FormData();
-            fd.append('file',f);
-            fetch('/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
-                socket.emit('file', {to: selected, name: d.originalname, filename: d.filename});
-                fileInput.value='';
-            });
-        };
-
-        muteBtn.onclick=()=>{if(localStream){muted=!muted;localStream.getAudioTracks()[0].enabled=!muted;muteBtn.textContent=muted?'🔈':'🔇';muteBtn.classList.toggle('muted',muted);statusDiv.innerHTML=muted?'🔇 выкл':'🎤 вкл';setTimeout(()=>{if(!pc)statusDiv.innerHTML='';},2000);}};
-        micSelect.onchange=async()=>{
-            if(localStream){localStream.getTracks().forEach(t=>t.stop());}
-            localStream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:micSelect.value}});
-            localAudio.srcObject=localStream;
-            if(pc){let sender=pc.getSenders().find(s=>s.track.kind==='audio');if(sender)sender.replaceTrack(localStream.getAudioTracks()[0]);}
-        };
-        async function initMic(){
-            let devices=await navigator.mediaDevices.enumerateDevices();
-            micDevices=devices.filter(d=>d.kind==='audioinput');
-            micSelect.innerHTML=micDevices.map(d=>`<option value="${d.deviceId}">${d.label||'микрофон'}</option>`).join('');
-            try{localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}catch(e){alert('нет микрофона');}
-        }
-        function checkRateLimit(){
-            let now=Date.now();
-            if(now-lastMessageTime<1000)return false;
-            if(now-lastMessageTime<10000){messageCount++;if(messageCount>5)return false;}
-            else messageCount=1;
-            lastMessageTime=now;
-            return true;
-        }
-        function createConnection(id){
-            if(pc)pc.close();
-            pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
-            pc.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,signal:{candidate:e.candidate}});};
-            pc.ontrack=e=>{remoteAudio.srcObject=e.streams[0];statusDiv.innerHTML='🔊 разговор';};
-            return pc;
-        }
-        async function handleSignal(d){
-            if(!pc)pc=createConnection(d.from);
-            try{
-                if(d.signal.offer){
-                    await pc.setRemoteDescription(new RTCSessionDescription(d.signal.offer));
-                    if(!localStream){localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}
-                    localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-                    let answer=await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    socket.emit('signal',{to:d.from,signal:{answer}});
-                    callBtn.style.display='none';hangupBtn.style.display='inline';
-                }else if(d.signal.answer){
-                    await pc.setRemoteDescription(new RTCSessionDescription(d.signal.answer));
-                    callBtn.style.display='none';hangupBtn.style.display='inline';
-                }else if(d.signal.candidate){
-                    await pc.addIceCandidate(new RTCIceCandidate(d.signal.candidate));
-                }
-            }catch(e){statusDiv.innerHTML='❌ ошибка';}
-        }
-        callBtn.onclick=async()=>{
-            if(!selected)return alert('выбери пользователя');
-            try{
-                pc=createConnection(selected);
-                if(!localStream){localStream=await navigator.mediaDevices.getUserMedia({audio:true});localAudio.srcObject=localStream;}
-                localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-                let offer=await pc.createOffer();
-                await pc.setLocalDescription(offer);
-                socket.emit('signal',{to:selected,signal:{offer}});
-                statusDiv.innerHTML='📞 звонок...';
-            }catch(e){alert('ошибка микрофона: '+e.message);}
-        };
-        hangupBtn.onclick=()=>{if(selected)socket.emit('call-ended',selected);if(pc){pc.close();pc=null;}remoteAudio.srcObject=null;callBtn.style.display='inline';hangupBtn.style.display='none';statusDiv.innerHTML='';};
-    </script>
+    <script src="/script.js"></script>
 </body>
 </html>

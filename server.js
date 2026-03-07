@@ -17,7 +17,6 @@ app.use('/uploads', express.static('uploads'));
 const users = new Map();
 const messages = new Map();
 const messageRate = new Map();
-const callRate = new Map();
 
 try {
     if (fs.existsSync('messages.json')) {
@@ -131,7 +130,6 @@ io.on('connection', (socket) => {
     socket.on('disconnect', () => {
         users.delete(socket.id);
         messageRate.delete(socket.id);
-        callRate.delete(socket.id);
         io.emit('users', Array.from(users.values()));
     });
 });
