@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Local Chat</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <div id="login-screen">
+            <h2>🚀 Вход в P2P сеть</h2>
+            <input type="text" id="username" placeholder="Ваше имя" autocomplete="off">
+            <button id="join-btn">Войти в сеть</button>
+            <div id="connection-status"></div>
+        </div>
+
+        <div id="main-screen" style="display:none">
+            <div id="header">
+                <div>
+                    <span id="current-user"></span>
+                    <span id="device-badge">(P2P узел)</span>
+                </div>
+                <button id="scan-btn">🔄 Поиск устройств</button>
+            </div>
+
+            <div id="content">
+                <div id="devices-panel">
+                    <h3>Устройства в сети (<span id="devices-count">0</span>)</h3>
+                    <div id="devices-list"></div>
+                </div>
+
+                <div id="chat-panel" style="display:none">
+                    <div id="chat-header">
+                        <button id="back-to-devices">← Назад</button>
+                        <span id="chat-with"></span>
+                    </div>
+                    
+                    <div id="messages"></div>
+                    
+                    <div id="chat-controls">
+                        <input type="text" id="message-input" placeholder="Сообщение...">
+                        <button id="send-message">📤</button>
+                        <button id="file-btn">📎</button>
+                        <button id="call-btn">📞</button>
+                        <button id="video-call-btn">📹</button>
+                        <button id="hangup-btn" style="display:none">📞 Завершить</button>
+                    </div>
+                    
+                    <div id="file-input-area" style="display:none">
+                        <input type="file" id="file-input">
+                        <button id="send-file">Отправить файл</button>
+                    </div>
+                    
+                    <div id="call-status"></div>
+                    
+                    <div id="video-container" style="display:none">
+                        <video id="local-video" autoplay muted playsinline></video>
+                        <video id="remote-video" autoplay playsinline></video>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="p2p.js"></script>
+</body>
+</html>
