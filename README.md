@@ -10,4 +10,10 @@
 шаг 7 - когда у вас запуститься сервер, введите указанный адрес в браузер на двух или более устройствах.
 
 ( если ваш браузер будет блокировать микрофон то перейдите по ссылке browser://flags/#unsafely-treat-insecure-origin-as-secure 
-и в первом флаге вставьте ваш адрес, а параметр выберите Enable или Включить ( Это только для яндекс браузера ) ) 
+и в первом флаге вставьте ваш адрес, а параметр выберите Enable или Включить ( Это только для яндекс браузера ) )
+
+## Deploy to Vercel
+
+`vercel.json` serves `public/` as a static site with no build step (Framework: Other / auto). Import the repository into Vercel and leave the default build settings — the config already disables the build command and sets `outputDirectory` to `public`.
+
+The Socket.IO server (`server.js`) is not part of this Vercel deployment: serverless functions cannot hold long-lived WebSocket connections. Deploy that file separately on a Node-capable host (Docker, Render, Fly.io) if realtime chat is needed.

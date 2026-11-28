@@ -1,0 +1,7 @@
+node_modules/
+uploads/
+messages.json
+*.pptx
+*.docx
+server.out.log
+server.err.log
